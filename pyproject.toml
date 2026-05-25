@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "llm-think-extract"
+version = "0.1.0"
+description = "Extract Claude extended-thinking blocks from Anthropic responses — thinking text, round-trip dicts, strip for display. Zero dependencies."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+keywords = ["anthropic", "claude", "thinking", "extended-thinking", "agents"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+]
+
+[project.urls]
+Homepage = "https://github.com/MukundaKatta/llm-think-extract"
+
+[tool.setuptools.packages.find]
+where = ["src"]
