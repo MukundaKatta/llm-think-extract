@@ -99,6 +99,10 @@ class ThinkingResult:
     def total_thinking_chars(self) -> int:
         return sum(len(b.thinking) for b in self.thinking_blocks)
 
+    def thinking_blocks_texts(self) -> list[str]:
+        """Return the thinking text of each thinking block, in order."""
+        return [b.thinking for b in self.thinking_blocks]
+
     def thinking_dicts(self) -> list[dict[str, Any]]:
         """Return thinking blocks as dicts for round-tripping back to the API."""
         return [b.to_dict() for b in self.thinking_blocks]
@@ -195,9 +199,17 @@ def extract_thinking_dicts(content: Any) -> list[dict[str, Any]]:
 
 
 def strip_thinking(content: Any) -> list[dict[str, Any]]:
-    """Return content blocks with thinking blocks removed."""
+    """Return content blocks with thinking blocks removed, preserving order.
+
+    The relative order of the remaining (text and tool_use/other) blocks is
+    kept identical to the original content. This matters when passing the
+    stripped content back to the API as an assistant turn.
+
+    Returns:
+        List of block dicts with every ``type == "thinking"`` block removed.
+    """
     result = ThinkingResult.from_content(content)
-    return result.text_dicts() + result.other_blocks
+    return [b for b in result.all_dicts() if b.get("type") != "thinking"]
 
 
 # ---------------------------------------------------------------------------
@@ -229,11 +241,3 @@ def _block_as_dict(block: Any) -> dict[str, Any]:
         if val is not None:
             result[attr] = val
     return result
-
-
-# Attach missing method to ThinkingResult (avoids circular at class definition time)
-def _thinking_blocks_texts(self: "ThinkingResult") -> list[str]:
-    return [b.thinking for b in self.thinking_blocks]
-
-
-ThinkingResult.thinking_blocks_texts = _thinking_blocks_texts  # type: ignore[attr-defined]
