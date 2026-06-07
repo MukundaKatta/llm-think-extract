@@ -1,8 +1,22 @@
-"""Tests for llm-think-extract."""
+"""Tests for llm-think-extract.
 
-import pytest
+Uses the standard-library ``unittest`` framework only (no third-party
+dependencies). Run with::
 
-from llm_think_extract import (
+    python3 -m unittest discover -s tests
+"""
+
+import os
+import sys
+import unittest
+
+# Make the src-layout package importable when the project is not installed
+# (e.g. running ``python3 -m unittest discover -s tests`` from a checkout).
+_SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
+if os.path.isdir(_SRC) and _SRC not in sys.path:
+    sys.path.insert(0, _SRC)
+
+from llm_think_extract import (  # noqa: E402  (path bootstrap must precede import)
     TextBlock,
     ThinkingBlock,
     ThinkingResult,
@@ -18,7 +32,11 @@ from llm_think_extract import (
 # Sample content structures
 # ---------------------------------------------------------------------------
 
-THINKING_BLOCK = {"type": "thinking", "thinking": "Let me reason step by step.", "signature": "sig_abc"}
+THINKING_BLOCK = {
+    "type": "thinking",
+    "thinking": "Let me reason step by step.",
+    "signature": "sig_abc",
+}
 TEXT_BLOCK = {"type": "text", "text": "The answer is 42."}
 TOOL_USE_BLOCK = {"type": "tool_use", "id": "tu_001", "name": "search", "input": {"q": "x"}}
 
@@ -30,258 +48,340 @@ CONTENT_WITH_TOOL = [THINKING_BLOCK, TEXT_BLOCK, TOOL_USE_BLOCK]
 # ThinkingResult.from_content — basic parsing
 # ---------------------------------------------------------------------------
 
-def test_parses_thinking_block():
-    result = ThinkingResult.from_content([THINKING_BLOCK])
-    assert result.has_thinking
-    assert result.thinking_count == 1
-    assert result.thinking_blocks[0].thinking == "Let me reason step by step."
+class TestFromContent(unittest.TestCase):
+    def test_parses_thinking_block(self):
+        result = ThinkingResult.from_content([THINKING_BLOCK])
+        self.assertTrue(result.has_thinking)
+        self.assertEqual(result.thinking_count, 1)
+        self.assertEqual(
+            result.thinking_blocks[0].thinking, "Let me reason step by step."
+        )
 
-def test_parses_text_block():
-    result = ThinkingResult.from_content([TEXT_BLOCK])
-    assert result.text_count == 1
-    assert result.text_blocks[0].text == "The answer is 42."
+    def test_parses_text_block(self):
+        result = ThinkingResult.from_content([TEXT_BLOCK])
+        self.assertEqual(result.text_count, 1)
+        self.assertEqual(result.text_blocks[0].text, "The answer is 42.")
 
-def test_parses_mixed_content():
-    result = ThinkingResult.from_content(MIXED_CONTENT)
-    assert result.has_thinking
-    assert result.thinking_count == 1
-    assert result.text_count == 1
+    def test_parses_mixed_content(self):
+        result = ThinkingResult.from_content(MIXED_CONTENT)
+        self.assertTrue(result.has_thinking)
+        self.assertEqual(result.thinking_count, 1)
+        self.assertEqual(result.text_count, 1)
 
-def test_parses_tool_use_as_other():
-    result = ThinkingResult.from_content(CONTENT_WITH_TOOL)
-    assert len(result.other_blocks) == 1
-    assert result.other_blocks[0]["type"] == "tool_use"
+    def test_parses_tool_use_as_other(self):
+        result = ThinkingResult.from_content(CONTENT_WITH_TOOL)
+        self.assertEqual(len(result.other_blocks), 1)
+        self.assertEqual(result.other_blocks[0]["type"], "tool_use")
 
-def test_empty_list():
-    result = ThinkingResult.from_content([])
-    assert not result.has_thinking
-    assert result.text_count == 0
+    def test_empty_list(self):
+        result = ThinkingResult.from_content([])
+        self.assertFalse(result.has_thinking)
+        self.assertEqual(result.text_count, 0)
 
-def test_none_content():
-    result = ThinkingResult.from_content(None)
-    assert not result.has_thinking
+    def test_none_content(self):
+        result = ThinkingResult.from_content(None)
+        self.assertFalse(result.has_thinking)
 
-def test_string_content():
-    result = ThinkingResult.from_content("Hello world")
-    assert result.text_count == 1
-    assert result.text == "Hello world"
-    assert not result.has_thinking
+    def test_string_content(self):
+        result = ThinkingResult.from_content("Hello world")
+        self.assertEqual(result.text_count, 1)
+        self.assertEqual(result.text, "Hello world")
+        self.assertFalse(result.has_thinking)
 
-def test_multiple_thinking_blocks():
-    content = [
-        {"type": "thinking", "thinking": "First thought."},
-        {"type": "thinking", "thinking": "Second thought."},
-        TEXT_BLOCK,
-    ]
-    result = ThinkingResult.from_content(content)
-    assert result.thinking_count == 2
-    assert "First thought." in result.thinking_text
-    assert "Second thought." in result.thinking_text
+    def test_unknown_object_returns_empty(self):
+        # An object with no .content attribute and not a list/str/None.
+        result = ThinkingResult.from_content(12345)
+        self.assertFalse(result.has_thinking)
+        self.assertEqual(result.text_count, 0)
+        self.assertEqual(result.other_blocks, [])
 
-def test_multiple_text_blocks():
-    content = [
-        {"type": "text", "text": "Part 1."},
-        {"type": "text", "text": "Part 2."},
-    ]
-    result = ThinkingResult.from_content(content)
-    assert result.text_count == 2
-    assert "Part 1." in result.text
-    assert "Part 2." in result.text
+    def test_multiple_thinking_blocks(self):
+        content = [
+            {"type": "thinking", "thinking": "First thought."},
+            {"type": "thinking", "thinking": "Second thought."},
+            TEXT_BLOCK,
+        ]
+        result = ThinkingResult.from_content(content)
+        self.assertEqual(result.thinking_count, 2)
+        self.assertIn("First thought.", result.thinking_text)
+        self.assertIn("Second thought.", result.thinking_text)
+
+    def test_multiple_text_blocks(self):
+        content = [
+            {"type": "text", "text": "Part 1."},
+            {"type": "text", "text": "Part 2."},
+        ]
+        result = ThinkingResult.from_content(content)
+        self.assertEqual(result.text_count, 2)
+        self.assertIn("Part 1.", result.text)
+        self.assertIn("Part 2.", result.text)
+
+    def test_redacted_thinking_is_other(self):
+        # Anthropic returns redacted_thinking blocks that have no readable text;
+        # they should be classified as "other", not as thinking.
+        content = [{"type": "redacted_thinking", "data": "encrypted"}]
+        result = ThinkingResult.from_content(content)
+        self.assertFalse(result.has_thinking)
+        self.assertEqual(len(result.other_blocks), 1)
+        self.assertEqual(result.other_blocks[0]["type"], "redacted_thinking")
+
+    def test_block_without_type(self):
+        # A block missing a "type" key should fall into other_blocks safely.
+        content = [{"text": "no type field"}]
+        result = ThinkingResult.from_content(content)
+        self.assertFalse(result.has_thinking)
+        self.assertEqual(result.text_count, 0)
+        self.assertEqual(len(result.other_blocks), 1)
+
 
 # ---------------------------------------------------------------------------
 # ThinkingResult properties
 # ---------------------------------------------------------------------------
 
-def test_thinking_text_joined():
-    content = [
-        {"type": "thinking", "thinking": "Thought A."},
-        {"type": "thinking", "thinking": "Thought B."},
-    ]
-    result = ThinkingResult.from_content(content)
-    assert result.thinking_text == "Thought A.\nThought B."
+class TestProperties(unittest.TestCase):
+    def test_thinking_text_joined(self):
+        content = [
+            {"type": "thinking", "thinking": "Thought A."},
+            {"type": "thinking", "thinking": "Thought B."},
+        ]
+        result = ThinkingResult.from_content(content)
+        self.assertEqual(result.thinking_text, "Thought A.\nThought B.")
 
-def test_text_joined():
-    content = [
-        {"type": "text", "text": "Line 1."},
-        {"type": "text", "text": "Line 2."},
-    ]
-    result = ThinkingResult.from_content(content)
-    assert result.text == "Line 1.\nLine 2."
+    def test_text_joined(self):
+        content = [
+            {"type": "text", "text": "Line 1."},
+            {"type": "text", "text": "Line 2."},
+        ]
+        result = ThinkingResult.from_content(content)
+        self.assertEqual(result.text, "Line 1.\nLine 2.")
 
-def test_has_thinking_false():
-    result = ThinkingResult.from_content([TEXT_BLOCK])
-    assert result.has_thinking is False
+    def test_has_thinking_false(self):
+        result = ThinkingResult.from_content([TEXT_BLOCK])
+        self.assertFalse(result.has_thinking)
 
-def test_thinking_count_zero():
-    result = ThinkingResult.from_content([TEXT_BLOCK])
-    assert result.thinking_count == 0
+    def test_thinking_count_zero(self):
+        result = ThinkingResult.from_content([TEXT_BLOCK])
+        self.assertEqual(result.thinking_count, 0)
 
-def test_total_thinking_chars():
-    content = [{"type": "thinking", "thinking": "abc"}]
-    result = ThinkingResult.from_content(content)
-    assert result.total_thinking_chars == 3
+    def test_total_thinking_chars(self):
+        content = [{"type": "thinking", "thinking": "abc"}]
+        result = ThinkingResult.from_content(content)
+        self.assertEqual(result.total_thinking_chars, 3)
 
-def test_total_thinking_chars_multiple():
-    content = [
-        {"type": "thinking", "thinking": "abc"},
-        {"type": "thinking", "thinking": "de"},
-    ]
-    result = ThinkingResult.from_content(content)
-    assert result.total_thinking_chars == 5
+    def test_total_thinking_chars_multiple(self):
+        content = [
+            {"type": "thinking", "thinking": "abc"},
+            {"type": "thinking", "thinking": "de"},
+        ]
+        result = ThinkingResult.from_content(content)
+        self.assertEqual(result.total_thinking_chars, 5)
+
+    def test_thinking_blocks_texts(self):
+        content = [
+            {"type": "thinking", "thinking": "x"},
+            {"type": "thinking", "thinking": "y"},
+        ]
+        result = ThinkingResult.from_content(content)
+        self.assertEqual(result.thinking_blocks_texts(), ["x", "y"])
+
 
 # ---------------------------------------------------------------------------
 # Round-tripping
 # ---------------------------------------------------------------------------
 
-def test_thinking_dicts_preserves_raw():
-    result = ThinkingResult.from_content([THINKING_BLOCK])
-    dicts = result.thinking_dicts()
-    assert len(dicts) == 1
-    assert dicts[0]["type"] == "thinking"
-    assert dicts[0]["thinking"] == "Let me reason step by step."
-    assert dicts[0]["signature"] == "sig_abc"
+class TestRoundTrip(unittest.TestCase):
+    def test_thinking_dicts_preserves_raw(self):
+        result = ThinkingResult.from_content([THINKING_BLOCK])
+        dicts = result.thinking_dicts()
+        self.assertEqual(len(dicts), 1)
+        self.assertEqual(dicts[0]["type"], "thinking")
+        self.assertEqual(dicts[0]["thinking"], "Let me reason step by step.")
+        self.assertEqual(dicts[0]["signature"], "sig_abc")
 
-def test_thinking_block_to_dict():
-    tb = ThinkingBlock(thinking="hello", signature="sig", raw={"type": "thinking", "thinking": "hello", "signature": "sig"})
-    d = tb.to_dict()
-    assert d["type"] == "thinking"
-    assert d["signature"] == "sig"
+    def test_thinking_dicts_returns_copy(self):
+        # Mutating a returned dict must not corrupt the parsed result.
+        result = ThinkingResult.from_content([THINKING_BLOCK])
+        dicts = result.thinking_dicts()
+        dicts[0]["thinking"] = "mutated"
+        self.assertEqual(
+            result.thinking_blocks[0].thinking, "Let me reason step by step."
+        )
 
-def test_thinking_block_to_dict_no_signature():
-    tb = ThinkingBlock(thinking="hello")
-    d = tb.to_dict()
-    assert d["type"] == "thinking"
-    assert "signature" not in d
+    def test_thinking_block_to_dict(self):
+        tb = ThinkingBlock(
+            thinking="hello",
+            signature="sig",
+            raw={"type": "thinking", "thinking": "hello", "signature": "sig"},
+        )
+        d = tb.to_dict()
+        self.assertEqual(d["type"], "thinking")
+        self.assertEqual(d["signature"], "sig")
 
-def test_all_dicts_order():
-    content = [THINKING_BLOCK, TEXT_BLOCK, TOOL_USE_BLOCK]
-    result = ThinkingResult.from_content(content)
-    dicts = result.all_dicts()
-    assert dicts[0]["type"] == "thinking"
-    assert dicts[1]["type"] == "text"
-    assert dicts[2]["type"] == "tool_use"
+    def test_thinking_block_to_dict_no_signature(self):
+        tb = ThinkingBlock(thinking="hello")
+        d = tb.to_dict()
+        self.assertEqual(d["type"], "thinking")
+        self.assertNotIn("signature", d)
+
+    def test_all_dicts_order(self):
+        content = [THINKING_BLOCK, TEXT_BLOCK, TOOL_USE_BLOCK]
+        result = ThinkingResult.from_content(content)
+        dicts = result.all_dicts()
+        self.assertEqual(dicts[0]["type"], "thinking")
+        self.assertEqual(dicts[1]["type"], "text")
+        self.assertEqual(dicts[2]["type"], "tool_use")
+
 
 # ---------------------------------------------------------------------------
 # extract_thinking
 # ---------------------------------------------------------------------------
 
-def test_extract_thinking_returns_list():
-    texts = extract_thinking([THINKING_BLOCK])
-    assert texts == ["Let me reason step by step."]
+class TestExtractThinking(unittest.TestCase):
+    def test_returns_list(self):
+        texts = extract_thinking([THINKING_BLOCK])
+        self.assertEqual(texts, ["Let me reason step by step."])
 
-def test_extract_thinking_empty():
-    assert extract_thinking([TEXT_BLOCK]) == []
+    def test_empty(self):
+        self.assertEqual(extract_thinking([TEXT_BLOCK]), [])
 
-def test_extract_thinking_multiple():
-    content = [
-        {"type": "thinking", "thinking": "A"},
-        {"type": "thinking", "thinking": "B"},
-    ]
-    assert extract_thinking(content) == ["A", "B"]
+    def test_multiple(self):
+        content = [
+            {"type": "thinking", "thinking": "A"},
+            {"type": "thinking", "thinking": "B"},
+        ]
+        self.assertEqual(extract_thinking(content), ["A", "B"])
 
-def test_extract_thinking_from_string():
-    assert extract_thinking("plain text") == []
+    def test_from_string(self):
+        self.assertEqual(extract_thinking("plain text"), [])
+
 
 # ---------------------------------------------------------------------------
 # extract_text
 # ---------------------------------------------------------------------------
 
-def test_extract_text_returns_string():
-    text = extract_text([TEXT_BLOCK])
-    assert text == "The answer is 42."
+class TestExtractText(unittest.TestCase):
+    def test_returns_string(self):
+        self.assertEqual(extract_text([TEXT_BLOCK]), "The answer is 42.")
 
-def test_extract_text_excludes_thinking():
-    text = extract_text(MIXED_CONTENT)
-    assert "Let me reason" not in text
-    assert "The answer is 42." in text
+    def test_excludes_thinking(self):
+        text = extract_text(MIXED_CONTENT)
+        self.assertNotIn("Let me reason", text)
+        self.assertIn("The answer is 42.", text)
 
-def test_extract_text_from_string():
-    assert extract_text("plain text") == "plain text"
+    def test_from_string(self):
+        self.assertEqual(extract_text("plain text"), "plain text")
 
-def test_extract_text_empty():
-    assert extract_text([]) == ""
+    def test_empty(self):
+        self.assertEqual(extract_text([]), "")
 
-def test_extract_text_multiple_text_blocks():
-    content = [
-        {"type": "text", "text": "A"},
-        {"type": "text", "text": "B"},
-    ]
-    result = extract_text(content)
-    assert "A" in result and "B" in result
+    def test_multiple_text_blocks(self):
+        content = [
+            {"type": "text", "text": "A"},
+            {"type": "text", "text": "B"},
+        ]
+        result = extract_text(content)
+        self.assertIn("A", result)
+        self.assertIn("B", result)
+
 
 # ---------------------------------------------------------------------------
 # has_thinking
 # ---------------------------------------------------------------------------
 
-def test_has_thinking_true():
-    assert has_thinking([THINKING_BLOCK]) is True
+class TestHasThinking(unittest.TestCase):
+    def test_true(self):
+        self.assertTrue(has_thinking([THINKING_BLOCK]))
 
-def test_has_thinking_false():
-    assert has_thinking([TEXT_BLOCK]) is False
+    def test_false(self):
+        self.assertFalse(has_thinking([TEXT_BLOCK]))
 
-def test_has_thinking_empty():
-    assert has_thinking([]) is False
+    def test_empty(self):
+        self.assertFalse(has_thinking([]))
 
-def test_has_thinking_string():
-    assert has_thinking("just text") is False
+    def test_string(self):
+        self.assertFalse(has_thinking("just text"))
+
 
 # ---------------------------------------------------------------------------
 # extract_thinking_dicts
 # ---------------------------------------------------------------------------
 
-def test_extract_thinking_dicts_returns_dicts():
-    dicts = extract_thinking_dicts([THINKING_BLOCK])
-    assert len(dicts) == 1
-    assert dicts[0]["type"] == "thinking"
+class TestExtractThinkingDicts(unittest.TestCase):
+    def test_returns_dicts(self):
+        dicts = extract_thinking_dicts([THINKING_BLOCK])
+        self.assertEqual(len(dicts), 1)
+        self.assertEqual(dicts[0]["type"], "thinking")
 
-def test_extract_thinking_dicts_empty():
-    assert extract_thinking_dicts([TEXT_BLOCK]) == []
+    def test_empty(self):
+        self.assertEqual(extract_thinking_dicts([TEXT_BLOCK]), [])
+
 
 # ---------------------------------------------------------------------------
 # strip_thinking
 # ---------------------------------------------------------------------------
 
-def test_strip_thinking_removes_thinking_blocks():
-    stripped = strip_thinking(MIXED_CONTENT)
-    types = [b["type"] for b in stripped]
-    assert "thinking" not in types
-    assert "text" in types
+class TestStripThinking(unittest.TestCase):
+    def test_removes_thinking_blocks(self):
+        stripped = strip_thinking(MIXED_CONTENT)
+        types = [b["type"] for b in stripped]
+        self.assertNotIn("thinking", types)
+        self.assertIn("text", types)
 
-def test_strip_thinking_preserves_text():
-    stripped = strip_thinking([THINKING_BLOCK, TEXT_BLOCK])
-    assert len(stripped) == 1
-    assert stripped[0]["text"] == "The answer is 42."
+    def test_preserves_text(self):
+        stripped = strip_thinking([THINKING_BLOCK, TEXT_BLOCK])
+        self.assertEqual(len(stripped), 1)
+        self.assertEqual(stripped[0]["text"], "The answer is 42.")
 
-def test_strip_thinking_preserves_tool_use():
-    stripped = strip_thinking(CONTENT_WITH_TOOL)
-    types = [b["type"] for b in stripped]
-    assert "tool_use" in types
-    assert "thinking" not in types
+    def test_preserves_tool_use(self):
+        stripped = strip_thinking(CONTENT_WITH_TOOL)
+        types = [b["type"] for b in stripped]
+        self.assertIn("tool_use", types)
+        self.assertNotIn("thinking", types)
 
-def test_strip_thinking_all_thinking():
-    stripped = strip_thinking([THINKING_BLOCK])
-    assert stripped == []
+    def test_all_thinking(self):
+        stripped = strip_thinking([THINKING_BLOCK])
+        self.assertEqual(stripped, [])
+
+    def test_preserves_original_order(self):
+        # Regression test: text and tool_use blocks must keep their relative
+        # order after stripping thinking, otherwise round-tripping back to the
+        # API can reorder content.
+        content = [
+            {"type": "text", "text": "A"},
+            {"type": "thinking", "thinking": "hmm"},
+            {"type": "tool_use", "id": "t1", "name": "x", "input": {}},
+            {"type": "text", "text": "B"},
+        ]
+        stripped = strip_thinking(content)
+        self.assertEqual(
+            [b["type"] for b in stripped], ["text", "tool_use", "text"]
+        )
+        self.assertEqual(stripped[0]["text"], "A")
+        self.assertEqual(stripped[2]["text"], "B")
+
 
 # ---------------------------------------------------------------------------
 # ThinkingBlock + TextBlock dataclasses
 # ---------------------------------------------------------------------------
 
-def test_thinking_block_creation():
-    tb = ThinkingBlock(thinking="hello", signature="s")
-    assert tb.thinking == "hello"
-    assert tb.signature == "s"
+class TestDataclasses(unittest.TestCase):
+    def test_thinking_block_creation(self):
+        tb = ThinkingBlock(thinking="hello", signature="s")
+        self.assertEqual(tb.thinking, "hello")
+        self.assertEqual(tb.signature, "s")
 
-def test_text_block_creation():
-    tb = TextBlock(text="world")
-    assert tb.text == "world"
+    def test_text_block_creation(self):
+        tb = TextBlock(text="world")
+        self.assertEqual(tb.text, "world")
 
-def test_text_block_to_dict():
-    tb = TextBlock(text="hello", raw={"type": "text", "text": "hello"})
-    assert tb.to_dict() == {"type": "text", "text": "hello"}
+    def test_text_block_to_dict(self):
+        tb = TextBlock(text="hello", raw={"type": "text", "text": "hello"})
+        self.assertEqual(tb.to_dict(), {"type": "text", "text": "hello"})
 
-def test_text_block_to_dict_no_raw():
-    tb = TextBlock(text="hello")
-    assert tb.to_dict() == {"type": "text", "text": "hello"}
+    def test_text_block_to_dict_no_raw(self):
+        tb = TextBlock(text="hello")
+        self.assertEqual(tb.to_dict(), {"type": "text", "text": "hello"})
+
 
 # ---------------------------------------------------------------------------
 # SDK-style object input
@@ -292,24 +392,33 @@ class FakeThinkingBlock:
     thinking = "SDK thinking text"
     signature = "sdk_sig"
 
+
 class FakeTextBlock:
     type = "text"
     text = "SDK text"
 
-def test_sdk_style_thinking_block():
-    content = [FakeThinkingBlock()]
-    result = ThinkingResult.from_content(content)
-    assert result.thinking_count == 1
-    assert result.thinking_text == "SDK thinking text"
 
-def test_sdk_style_text_block():
-    content = [FakeTextBlock()]
-    result = ThinkingResult.from_content(content)
-    assert result.text == "SDK text"
+class TestSDKObjects(unittest.TestCase):
+    def test_thinking_block(self):
+        result = ThinkingResult.from_content([FakeThinkingBlock()])
+        self.assertEqual(result.thinking_count, 1)
+        self.assertEqual(result.thinking_text, "SDK thinking text")
 
-def test_sdk_style_response_object():
-    class FakeResponse:
-        content = [{"type": "thinking", "thinking": "deep thought"}, {"type": "text", "text": "result"}]
-    result = ThinkingResult.from_content(FakeResponse())
-    assert result.has_thinking
-    assert result.text == "result"
+    def test_text_block(self):
+        result = ThinkingResult.from_content([FakeTextBlock()])
+        self.assertEqual(result.text, "SDK text")
+
+    def test_response_object(self):
+        class FakeResponse:
+            content = [
+                {"type": "thinking", "thinking": "deep thought"},
+                {"type": "text", "text": "result"},
+            ]
+
+        result = ThinkingResult.from_content(FakeResponse())
+        self.assertTrue(result.has_thinking)
+        self.assertEqual(result.text, "result")
+
+
+if __name__ == "__main__":
+    unittest.main()
